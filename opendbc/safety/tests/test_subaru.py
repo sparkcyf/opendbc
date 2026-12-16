@@ -8,6 +8,7 @@ import numpy as np
 
 from opendbc.car import CanData, structs
 from opendbc.car.lateral import get_max_angle_vm
+from opendbc.car.subaru.carcontroller import CarController
 from opendbc.car.subaru.interface import CarInterface
 from opendbc.car.subaru.values import CAR, CarControllerParams
 from opendbc.car.subaru.values import SubaruSafetyFlags
@@ -65,15 +66,8 @@ class TestSubaruSafetyBase(common.CarSafetyTest):
   DRIVER_TORQUE_FACTOR = 50
 
   ALT_MAIN_BUS = SUBARU_MAIN_BUS
-  ALT_CAM_BUS = SUBARU_CAM_BUS
-
-  DEG_TO_CAN = 100
 
   INACTIVE_GAS = 1818
-
-  def _set_prev_torque(self, t):
-    self.safety.set_desired_torque_last(t)
-    self.safety.set_rt_torque_last(t)
 
   def _torque_driver_msg(self, torque):
     values = {"Steer_Torque_Sensor": torque}
@@ -136,7 +130,6 @@ class TestSubaruGen1TorqueStockLongitudinalSafety(TestSubaruStockLongitudinalSaf
 
 class TestSubaruGen2TorqueSafetyBase(TestSubaruTorqueSafetyBase):
   ALT_MAIN_BUS = SUBARU_ALT_BUS
-  ALT_CAM_BUS = SUBARU_ALT_BUS
 
   MAX_RATE_UP = 40
   MAX_RATE_DOWN = 40
@@ -167,6 +160,9 @@ class TestSubaruAngleSafetyBase(TestSubaruSafetyBase, common.AngleSteeringSafety
     speed_kph = speed * 3.6
     values = {s: speed_kph if s in wheels else 0 for s in ["FR", "FL", "RR", "RL"]}
     return self.packer.make_can_msg_safety("Wheel_Speeds", self.ALT_MAIN_BUS, values)
+
+  def _speed_msg_2(self, speed):
+    return None  # Subaru safety has no second speed source
 
   def _angle_cmd_msg(self, angle, enabled, increment_timer=True):
     values = {"LKAS_Output": angle, "LKAS_Request": enabled, "SET_3": 3}
@@ -395,6 +391,7 @@ class TestSubaruGen2AngleStockLongitudinalSafety(TestSubaruStockLongitudinalSafe
       with self.subTest(speed=speed, sign=sign, feedback_delay=feedback_delay, fault_frame=fault_frame):
         self.setUp()
         CI = CarInterface(CarInterface.get_non_essential_params(CAR.SUBARU_OUTBACK_2023))
+        assert isinstance(CI.CC, CarController)
         CI.update([])
         CC = structs.CarControl(latActive=True)
         CC.actuators.steeringAngleDeg = sign * 1.2

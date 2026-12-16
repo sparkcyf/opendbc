@@ -1,4 +1,5 @@
-#pragma once
+#ifndef SAFETY_MODES_SUBARU_H
+#define SAFETY_MODES_SUBARU_H
 
 #include "opendbc/safety/declarations.h"
 
@@ -36,30 +37,29 @@
 
 #define SUBARU_MAIN_BUS 0U
 #define SUBARU_ALT_BUS  1U
-#define SUBARU_CAM_BUS  2U
 
 #define SUBARU_BASE_TX_MSGS(alt_bus, lkas_msg) \
-  {lkas_msg,                     SUBARU_MAIN_BUS, 8, .check_relay = true},  \
+  {(lkas_msg),                   SUBARU_MAIN_BUS, 8, .check_relay = true},  \
   {MSG_SUBARU_ES_DashStatus,     SUBARU_MAIN_BUS, 8, .check_relay = true},  \
   {MSG_SUBARU_ES_LKAS_State,     SUBARU_MAIN_BUS, 8, .check_relay = true},  \
   {MSG_SUBARU_ES_Infotainment,   SUBARU_MAIN_BUS, 8, .check_relay = true},  \
 
 #define SUBARU_COMMON_TX_MSGS(alt_bus) \
-  {MSG_SUBARU_ES_Distance, alt_bus, 8, .check_relay = false}, \
+  {MSG_SUBARU_ES_Distance, (alt_bus), 8, .check_relay = false}, \
 
 #define SUBARU_COMMON_RX_CHECKS(alt_bus)                                                                                                         \
   {.msg = {{MSG_SUBARU_Throttle,        SUBARU_MAIN_BUS, 8, 100U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}}, \
   {.msg = {{MSG_SUBARU_Steering_Torque, SUBARU_MAIN_BUS, 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
-  {.msg = {{MSG_SUBARU_Wheel_Speeds,    alt_bus,         8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
-  {.msg = {{MSG_SUBARU_Brake_Status,    alt_bus,         8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
-  {.msg = {{MSG_SUBARU_CruiseControl,   alt_bus,         8, 20U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
+  {.msg = {{MSG_SUBARU_Wheel_Speeds,    (alt_bus),       8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
+  {.msg = {{MSG_SUBARU_Brake_Status,    (alt_bus),       8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
+  {.msg = {{MSG_SUBARU_CruiseControl,   (alt_bus),       8, 20U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
 
 #define SUBARU_LKAS_ANGLE_RX_CHECKS(alt_bus)                                                                                                    \
   {.msg = {{MSG_SUBARU_Throttle,        SUBARU_MAIN_BUS, 8, 100U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}}, \
   {.msg = {{MSG_SUBARU_Steering_Torque, SUBARU_MAIN_BUS, 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
-  {.msg = {{MSG_SUBARU_Wheel_Speeds,    alt_bus,         8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
-  {.msg = {{MSG_SUBARU_Brake_Status,    alt_bus,         8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
-  {.msg = {{MSG_SUBARU_ES_Status,       alt_bus,         8, 20U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
+  {.msg = {{MSG_SUBARU_Wheel_Speeds,    (alt_bus),       8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
+  {.msg = {{MSG_SUBARU_Brake_Status,    (alt_bus),       8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
+  {.msg = {{MSG_SUBARU_ES_Status,       (alt_bus),       8, 20U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
   {.msg = {{MSG_SUBARU_Steering_2,      SUBARU_MAIN_BUS, 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
 
 static uint32_t subaru_get_checksum(const CANPacket_t *msg) {
@@ -71,9 +71,9 @@ static uint8_t subaru_get_counter(const CANPacket_t *msg) {
 }
 
 static uint32_t subaru_compute_checksum(const CANPacket_t *msg) {
-  int len = GET_LEN(msg);
+  uint32_t len = GET_LEN(msg);
   uint8_t checksum = (uint8_t)(msg->addr) + (uint8_t)((unsigned int)(msg->addr) >> 8U);
-  for (int i = 1; i < len; i++) {
+  for (uint32_t i = 1U; i < len; i++) {
     checksum += (uint8_t)msg->data[i];
   }
   return checksum;
@@ -84,26 +84,23 @@ static void subaru_rx_hook(const CANPacket_t *msg) {
 
   // Steering angle measurement for angle-LKAS cars
   if (safety_setup.subaru_lkas_angle && msg_matches(msg, MSG_SUBARU_Steering_2, SUBARU_MAIN_BUS)) {
-    int angle_meas_new = GET_BYTES_LE(msg, 3, 3) & 0x1FFFFU;
-    angle_meas_new = -1 * to_signed(angle_meas_new, 17);
+    int angle_meas_new = -1 * to_signed(GET_BYTES_LE(msg, 3, 3) & 0x1FFFFU, 17);
     update_sample(&safety.angle_meas, angle_meas_new);
   }
 
   if (msg_matches(msg, MSG_SUBARU_Steering_Torque, SUBARU_MAIN_BUS)) {
-    int torque_driver_new;
-    torque_driver_new = ((GET_BYTES_LE(msg, 0, 4) >> 16) & 0x7FFU);
-    torque_driver_new = -1 * to_signed(torque_driver_new, 11);
+    int torque_driver_new = -1 * to_signed((GET_BYTES_LE(msg, 0, 4) >> 16) & 0x7FFU, 11);
     update_sample(&safety.torque_driver, torque_driver_new);
   }
 
   // Enter controls on rising edge of ACC and exit on ACC off. Angle cars use the EyeSight status message;
   // ES_Brake's engagement bit can remain set after pressing the brake at standstill.
   if (safety_setup.subaru_lkas_angle && msg_matches(msg, MSG_SUBARU_ES_Status, alt_main_bus)) {
-    bool cruise_engaged = (msg->data[3] >> 5) & 1U;
+    bool cruise_engaged = GET_BIT(msg, 29U);
     pcm_cruise_check(cruise_engaged);
   }
   if (!safety_setup.subaru_lkas_angle && msg_matches(msg, MSG_SUBARU_CruiseControl, alt_main_bus)) {
-    bool cruise_engaged = (msg->data[5] >> 1) & 1U;
+    bool cruise_engaged = GET_BIT(msg, 41U);
     pcm_cruise_check(cruise_engaged);
   }
 
@@ -116,11 +113,13 @@ static void subaru_rx_hook(const CANPacket_t *msg) {
 
     safety.vehicle_moving = (fr | rr | rl | fl) != 0U;
 
-    UPDATE_VEHICLE_SPEED((fr + rr + rl + fl) / 4.0 * 0.057 * KPH_TO_MS);
+    // the angle-LKAS vehicle model limits are speed dependent
+    uint32_t wheel_speed_sum = fr + rr + rl + fl;
+    UPDATE_VEHICLE_SPEED(((float)wheel_speed_sum / 4.0f) * 0.057f * KPH_TO_MS);
   }
 
   if (msg_matches(msg, MSG_SUBARU_Brake_Status, alt_main_bus)) {
-    safety.brake_pressed = (msg->data[7] >> 6) & 1U;
+    safety.brake_pressed = GET_BIT(msg, 62U);
   }
 
   if (msg_matches(msg, MSG_SUBARU_Throttle, SUBARU_MAIN_BUS)) {
@@ -149,53 +148,55 @@ static bool subaru_tx_hook(const CANPacket_t *msg) {
   if (safety_setup.subaru_lkas_angle && (msg->addr == MSG_SUBARU_ES_LKAS_ANGLE)) {
     const AngleSteeringLimits SUBARU_ANGLE_STEERING_LIMITS = {
       .max_angle = 190 * 100,
-      .angle_deg_to_can = 100.,
+      .angle_deg_to_can = 100.f,
       .frequency = 50U,
     };
 
     // Subaru Ascent parameters: the most restrictive slip factor among the known angle-LKAS platforms.
     const AngleSteeringParams SUBARU_ANGLE_STEERING_PARAMS = {
-      .slip_factor = -0.000580374471400815,
-      .steer_ratio = 13.5,
-      .wheelbase = 2.89,
+      .slip_factor = -0.000580374471400815f,
+      .steer_ratio = 13.5f,
+      .wheelbase = 2.89f,
     };
 
-    int desired_angle = GET_BYTES_LE(msg, 5, 3) & 0x1FFFFU;
-    desired_angle = -1 * to_signed(desired_angle, 17);
+    int desired_angle = -1 * to_signed(GET_BYTES_LE(msg, 5, 3) & 0x1FFFFU, 17);
     bool steer_req = GET_BIT(msg, 12U);
 
     if (safety.controls_allowed && steer_req) {
       // Match the controller's EPS/low-speed limits as well as the vehicle-model limits.
       const int max_angle_delta = (5 * 100) + 1;  // 5 deg/frame plus CAN quantization tolerance
-      violation |= safety_max_limit_check(desired_angle, SUBARU_ANGLE_STEERING_LIMITS.max_angle, -SUBARU_ANGLE_STEERING_LIMITS.max_angle);
-      violation |= safety_max_limit_check(desired_angle, safety.desired_angle_last + max_angle_delta, safety.desired_angle_last - max_angle_delta);
+      const bool max_angle_violation = safety_max_limit_check(desired_angle, SUBARU_ANGLE_STEERING_LIMITS.max_angle,
+                                                              -SUBARU_ANGLE_STEERING_LIMITS.max_angle);
+      const bool angle_delta_violation = safety_max_limit_check(desired_angle, safety.desired_angle_last + max_angle_delta,
+                                                                safety.desired_angle_last - max_angle_delta);
+      violation = max_angle_violation || angle_delta_violation;
     }
-    violation |= steer_angle_cmd_checks_vm(desired_angle, steer_req, SUBARU_ANGLE_STEERING_LIMITS, SUBARU_ANGLE_STEERING_PARAMS);
+    if (steer_angle_cmd_checks_vm(desired_angle, steer_req, SUBARU_ANGLE_STEERING_LIMITS, SUBARU_ANGLE_STEERING_PARAMS)) {
+      violation = true;
+    }
     if (violation) {
-      safety.desired_angle_last = SAFETY_CLAMP(safety.angle_meas.values[0], -SUBARU_ANGLE_STEERING_LIMITS.max_angle, SUBARU_ANGLE_STEERING_LIMITS.max_angle);
+      safety.desired_angle_last = safety_clamp_int(safety.angle_meas.values[0], -SUBARU_ANGLE_STEERING_LIMITS.max_angle, SUBARU_ANGLE_STEERING_LIMITS.max_angle);
     }
   }
 
   // Torque steer command checks
   if (msg->addr == MSG_SUBARU_ES_LKAS) {
-    int desired_torque = ((GET_BYTES_LE(msg, 0, 4) >> 16) & 0x1FFFU);
-    desired_torque = -1 * to_signed(desired_torque, 13);
+    int desired_torque = -1 * to_signed((GET_BYTES_LE(msg, 0, 4) >> 16) & 0x1FFFU, 13);
 
-    bool steer_req = (msg->data[3] >> 5) & 1U;
+    bool steer_req = GET_BIT(msg, 29U);
 
     const TorqueSteeringLimits limits = safety_setup.subaru_gen2 ? SUBARU_GEN2_STEERING_LIMITS : SUBARU_STEERING_LIMITS;
-    violation |= steer_torque_cmd_checks(desired_torque, steer_req, limits);
+    violation = steer_torque_cmd_checks(desired_torque, steer_req, limits);
   }
 
   // check es_distance cruise_throttle limits
   if (msg->addr == MSG_SUBARU_ES_Distance) {
-    int cruise_throttle = (GET_BYTES_LE(msg, 2, 2) & 0x1FFFU);
-    bool cruise_cancel = (msg->data[7] >> 0) & 1U;
+    uint32_t cruise_throttle = GET_BYTES_LE(msg, 2, 2) & 0x1FFFU;
+    bool cruise_cancel = GET_BIT(msg, 56U);
 
     // If openpilot is not controlling long, only allow ES_Distance for cruise cancel requests,
     // (when Cruise_Cancel is true, and Cruise_Throttle is inactive)
-    violation |= (cruise_throttle != SUBARU_LONG_LIMITS.inactive_gas);
-    violation |= (!cruise_cancel);
+    violation = (cruise_throttle != (uint32_t)SUBARU_LONG_LIMITS.inactive_gas) || !cruise_cancel;
   }
 
   if (violation) {
@@ -259,7 +260,7 @@ static safety_config subaru_init(uint16_t param) {
   return ret;
 }
 
-const safety_hooks subaru_hooks = {
+static const safety_hooks subaru_hooks = {
   .init = subaru_init,
   .rx = subaru_rx_hook,
   .tx = subaru_tx_hook,
@@ -267,3 +268,5 @@ const safety_hooks subaru_hooks = {
   .get_checksum = subaru_get_checksum,
   .compute_checksum = subaru_compute_checksum,
 };
+
+#endif  // SAFETY_MODES_SUBARU_H

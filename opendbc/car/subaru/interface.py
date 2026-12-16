@@ -9,6 +9,8 @@ from opendbc.car.subaru.values import CAR, GLOBAL_ES_ADDR, SubaruFlags, SubaruSa
 class CarInterface(CarInterfaceBase):
   CarState = CarState
   CarController = CarController
+  # Latched when Panda rejects an ES_LKAS_ANGLE frame; cleared when stock ACC exits.
+  lkas_angle_rejected = False
 
   def update(self, can_packets: list[tuple[int, list[CanData]]]) -> structs.CarState:
     ret = super().update(can_packets)
@@ -16,12 +18,12 @@ class CarInterface(CarInterfaceBase):
       # Panda returns rejected bus-0 TX on 0xC0. Inspect the envelope directly:
       # rejected payloads need not pass a DBC checksum/counter parser.
       if not ret.cruiseState.enabled:
-        self.CS.lkas_angle_rejected = False
+        self.lkas_angle_rejected = False
       elif any(bus == 0xC0 and address == 0x124 for _, messages in can_packets for address, _, bus in messages):
-        self.CS.lkas_angle_rejected = True
+        self.lkas_angle_rejected = True
       # Keep steering inactive until stock ACC exits, rather than automatically
       # retrying a command stream which may no longer match Panda's reference.
-      ret.steerFaultTemporary |= self.CS.lkas_angle_rejected
+      ret.steerFaultTemporary |= self.lkas_angle_rejected
     return ret
 
   @staticmethod
